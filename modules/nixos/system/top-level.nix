@@ -22,8 +22,16 @@ let
       (
         cd "${config.system.path}"
         while IFS= read -rd "" f; do
-          find "$f" -type d -exec mkdir "$out/usr/{}" \;
-          find "$f" ! -type d -exec ln -s '${config.system.path}/{}' "$out/usr/{}" \;
+          if [ ! -d "$f" ] || [ -L "$f" ]; then
+            ln -s "${config.system.path}/$f" "$out/usr/$f"
+            continue
+          fi
+          # There are thousands of files, avoid spawning ln for each of them.
+          while IFS= read -rd "" d; do
+            mkdir "$out/usr/$d"
+            find "${config.system.path}/$d" -mindepth 1 -maxdepth 1 ! -type d \
+              -exec ln -s -t "$out/usr/$d" {} +
+          done < <(find "$f" -type d -print0)
         done < <(ls -A --zero . | sed --zero '/^etc$/d')
       )
 
