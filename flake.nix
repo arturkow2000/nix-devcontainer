@@ -107,6 +107,8 @@
                   '';
             in
             rec {
+              # Container tests, see tests/default.nix.
+              tests = import ./tests { inherit pkgs; };
               __nix-devcontainer-options = optionsToJSONDrv {
                 options =
                   (lib.evalModules {
