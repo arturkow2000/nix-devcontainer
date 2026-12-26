@@ -427,12 +427,18 @@ in
         touch "$out/${user.home}/.zshrc"
       ''
     ) (lib.filter (user: user.enable && user.createHome) (attrValues cfg.users));
-    system.build.perms = map (user: {
-      package = config.system.build.toplevel;
-      file = user.home;
-      uid = user.uid;
-      gid = cfg.groups.${user.name}.gid;
-      mode = user.homeMode;
-    }) (lib.filter (user: user.enable && user.createHome) (attrValues cfg.users));
+    system.build.perms = lib.concatMap (
+      user:
+      let
+        mkPerms = file: mode: {
+          package = config.system.build.toplevel;
+          inherit file mode;
+          uid = user.uid;
+          gid = cfg.groups.${user.name}.gid;
+        };
+      in
+      [ (mkPerms user.home user.homeMode) ]
+      ++ lib.optional config.programs.zsh.enable (mkPerms "${user.home}/.zshrc" "644")
+    ) (lib.filter (user: user.enable && user.createHome) (attrValues cfg.users));
   };
 }

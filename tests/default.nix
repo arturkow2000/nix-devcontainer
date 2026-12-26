@@ -71,7 +71,7 @@ let
     };
 
   tests = lib.mapAttrs (name: args: mkContainerTest (args // { inherit name; })) (
-    import ./cc.nix { inherit pkgs; }
+    import ./cc.nix { inherit pkgs; } // import ./home.nix { inherit pkgs; }
   );
 in
 tests
