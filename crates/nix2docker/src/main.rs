@@ -66,6 +66,11 @@ struct Options {
     #[arg(long, value_parser = parse_platform, default_value_t = default_platform())]
     platform: String,
 
+    /// Let containerd garbage collect the image after given number of seconds
+    /// (requires containerd 2.0+). By default image never expires.
+    #[arg(long, value_name = "SECONDS")]
+    expire: Option<u32>,
+
     #[command(flatten)]
     tag: TagOptions,
 }
@@ -199,6 +204,7 @@ async fn run(opts: Options) -> Result<(), Error> {
         &opts.platform,
         &lease.id,
         &opts.tag,
+        opts.expire,
     )
     .await;
 
@@ -229,6 +235,7 @@ async fn upload_tar<R: AsyncRead + AsyncSeek + Unpin>(
     platform: &str,
     lease: &str,
     tag: &TagOptions,
+    expire: Option<u32>,
 ) -> Result<(), Error> {
     let mut files = HashMap::new();
     let mut entries = tar.entries().context(ArchiveParseSnafu)?;
@@ -310,6 +317,7 @@ async fn upload_tar<R: AsyncRead + AsyncSeek + Unpin>(
         &index_digest,
         index_raw.len(),
         index.annotations().clone().unwrap_or_default(),
+        expire,
     )
     .await?;
 
@@ -329,6 +337,7 @@ async fn upload_tar_and_create_ref<R: AsyncRead + Unpin>(
     index_digest: &[u8],
     index_size: usize,
     annotations: HashMap<String, String>,
+    expire: Option<u32>,
 ) -> Result<(), Error> {
     upload_archive(streaming, transfer, archive, platform, lease)
         .await
@@ -354,10 +363,18 @@ async fn upload_tar_and_create_ref<R: AsyncRead + Unpin>(
 
     // Create the reference.
     // At this point image becomes visible in `docker image ls`. Reference becomes new, permanent
-    // gc root so content isn't garbage collected.
+    // gc root so content isn't garbage collected, unless expiration was requested.
+    let mut labels = HashMap::new();
+    if let Some(seconds) = expire {
+        let expires_at = chrono::Utc::now() + chrono::TimeDelta::seconds(seconds.into());
+        labels.insert(
+            "containerd.io/gc.expire".to_string(),
+            expires_at.to_rfc3339(),
+        );
+    }
     let image = Image {
         name: name.clone(),
-        labels: HashMap::new(),
+        labels,
         target: Some(containerd_client::types::Descriptor {
             media_type: media_type.to_string(),
             digest: format!("sha256:{}", hexstring(index_digest)),
