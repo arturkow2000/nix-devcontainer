@@ -6,11 +6,16 @@
 #
 # These can't be exposed as flake checks as Docker isn't available in the build
 # sandbox. Use instead:
-#   nix run .#tests.all
-#   nix run .#tests.<name>
+#   nix run .#tests.all                 run everything in parallel
+#   nix run .#tests.all -- 'cc-*' -j 2  only some of tests, 2 at a time
+#   nix run .#tests.<name>              single test, with live output
 { pkgs }:
 let
   inherit (pkgs) lib;
+
+  # Use the same nixpkgs instance for all containers, evaluating separate one for
+  # each of them takes most of the time.
+  mkDevcontainer = pkgs.mkDevcontainer.override { modules = [ { nixpkgs.pkgs = pkgs; } ]; };
 
   mkContainerTest =
     {
@@ -23,7 +28,7 @@ let
       timeout ? 120,
     }:
     let
-      image = pkgs.mkDevcontainer (container // { name = "nix-devcontainer-test-${name}"; });
+      image = mkDevcontainer (container // { name = "nix-devcontainer-test-${name}"; });
       testScript = pkgs.writeText "test-${name}.sh" ''
         set -euo pipefail
 
@@ -63,10 +68,13 @@ let
           --tag "$id:latest" --expire ${toString (timeout + 3600)}
 
         # Extra arguments are passed to docker run.
+        # Run in background, bash delays traps until foreground process exits so
+        # Ctrl-C wouldn't work.
         timeout --kill-after=10 ${toString timeout} \
           docker run --rm --name "$id" --pull never --network none \
           --volume ${testScript}:/test.sh:ro \
-          "$@" "$id:latest" bash /test.sh
+          "$@" "$id:latest" bash /test.sh &
+        wait $!
       '';
     };
 
@@ -76,28 +84,9 @@ let
 in
 tests
 // {
-  all = pkgs.writeShellApplication {
-    name = "test-all";
-    text = ''
-      # Stop on Ctrl-C instead of moving on to the next test.
-      trap 'echo; exit 130' INT
-      failed=()
-      ${lib.concatStrings (
-        lib.mapAttrsToList (name: test: ''
-          printf '=== %s: ' ${name}
-          if output="$(${lib.getExe test} 2>&1)"; then
-            echo ok
-          else
-            echo FAILED
-            printf '%s\n' "$output"
-            failed+=(${name})
-          fi
-        '') tests
-      )}
-      if [ "''${#failed[@]}" -gt 0 ]; then
-        echo "Failed tests: ''${failed[*]}" >&2
-        exit 1
-      fi
-    '';
-  };
+  all = pkgs.writeShellScriptBin "test-all" ''
+    exec ${lib.getExe pkgs.python3} ${./runner.py} ${
+      pkgs.writeText "tests.json" (builtins.toJSON (lib.mapAttrs (_: lib.getExe) tests))
+    } "$@"
+  '';
 }
