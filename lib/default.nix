@@ -193,6 +193,7 @@ let
                   "propagatedBuildInputs"
                   "propagatedNativeBuildInputs"
                   "shellHook"
+                  "env"
                 ];
                 mergeInputs =
                   name:
@@ -213,6 +214,12 @@ let
                       env -0 | ${lib.getExe pkgs.jq} -Rrs 'split("\u0000") | map(split("=")) | map(select(.[0] != null)) | map({(.[0]): (.[1:] | join("="))}) | add' > $out
                     '';
                     preferLocalBuild = true;
+                    # Reduce clutter in final image. Otherwise an invalid -rpath would get
+                    # into final image.
+                    env = {
+                      NIX_NO_SELF_RPATH = true;
+                    }
+                    // (opts.env or { });
                   }
                   // rest
                 );
@@ -244,6 +251,21 @@ let
                   # Prevent this from leaking from build machine to other machines which
                   # may have different amount of cores.
                   "NIX_BUILD_CORES"
+                  # Used for reproducible builds. Containers stay reproducible,
+                  # what is built inside the container does not need to be
+                  # reproducible - as nix shells, the containers are meant for
+                  # testing, not for building production artifacts.
+                  "SOURCE_DATE_EPOCH"
+                  # Disable dropping of `-march=native`.
+                  "NIX_ENFORCE_NO_NATIVE"
+                  # Breaks compiler by silently dropping some flags e.g.
+                  # include directories that are not in nix store, and a set of
+                  # whitelisted paths.
+                  # e.g. clang test.c -I/tst/include
+                  # would drop include path
+                  "NIX_ENFORCE_PURITY"
+                  # Set by us (see above), don't let it get into final image.
+                  "NIX_NO_SELF_RPATH"
                   # Those are to be consumed by builder of `envFile` and
                   # generally make no sense outside of builder context.
                   "_"
