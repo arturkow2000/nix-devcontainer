@@ -43,10 +43,19 @@
         };
 
       perSystem =
-        { system, inputs', ... }:
+        {
+          system,
+          inputs',
+          config,
+          ...
+        }:
         let
           devPackages = with pkgs; [ llvmPackages_latest.clang ];
           pkgs = inputs'.nixpkgs.legacyPackages.extend self.overlays.nix-devcontainer;
+          checks = import ./checks {
+            inherit pkgs;
+            inherit (config) packages;
+          };
         in
         {
           devShells.clang = pkgs.mkShellNoCC {
@@ -59,6 +68,7 @@
             name = "nix-devcontainer-clang";
             packages = devPackages;
           };
+          inherit (checks) checks formatter;
           # Private stuff for CI/CD, kept as legacy so they are hidden from nix flake show.
           legacyPackages =
             let
@@ -107,6 +117,8 @@
                   '';
             in
             rec {
+              # Subset of checks used by automatic nixpkgs updates.
+              update-checks = checks.updateChecks;
               # Container tests, see tests/default.nix.
               tests = import ./tests {
                 inherit pkgs;
