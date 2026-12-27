@@ -1,0 +1,47 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  # Used by update-nixpkgs.yml, and for testing branches without opening a PR.
+  workflow_dispatch:
+    inputs:
+      nixpkgs-update:
+        description: Skip lints, new versions of linters must not block updates
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+defaults:
+  run:
+    shell: bash # enables pipefail
+
+jobs:
+  ci:
+    name: CI
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: cachix/install-nix-action@v32
+      - name: Flake checks
+        if: ${{ !inputs.nixpkgs-update }}
+        run: nix flake check --print-build-logs
+      - name: Flake checks (without lints)
+        if: ${{ inputs.nixpkgs-update }}
+        run: nix build --no-link --print-build-logs .#update-checks
+      - name: Build container tests
+        run: |
+          nix build --print-build-logs --out-link "$RUNNER_TEMP/private-docker" .#tests.private-docker
+          nix build --print-build-logs --out-link "$RUNNER_TEMP/tests" .#tests.all
+      - name: Container tests
+        run: sudo "$RUNNER_TEMP/private-docker/bin/private-docker" "$RUNNER_TEMP/tests/bin/test-all" --jobs 4

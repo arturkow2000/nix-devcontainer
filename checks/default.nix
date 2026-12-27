@@ -73,6 +73,21 @@ let
       doCheck = false;
       installPhase = "touch $out";
     });
+
+    workflows =
+      pkgs.runCommand "check-workflows"
+        {
+          nativeBuildInputs = with pkgs; [
+            actionlint
+            zizmor
+          ];
+        }
+        ''
+          cd ${../.github}
+          actionlint workflows/*.yml
+          zizmor --offline --no-progress .
+          touch $out
+        '';
   };
 in
 {
