@@ -79,12 +79,14 @@ let
         {
           nativeBuildInputs = with pkgs; [
             actionlint
+            shellcheck
             zizmor
           ];
         }
         ''
           cd ${../.github}
           actionlint workflows/*.yml
+          shellcheck scripts/*.sh
           zizmor --offline --no-progress .
           touch $out
         '';

@@ -1,0 +1,69 @@
+# Compares options of our modules with NixOS, and keeps the result in an issue.
+# Only informs, never blocks anything.
+name: Options drift
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+  # Pushes made by update-nixpkgs.yml don't start other workflows.
+  workflow_call:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: options-drift
+
+defaults:
+  run:
+    shell: bash # enables pipefail
+
+jobs:
+  report:
+    name: Report
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: main
+          persist-credentials: false
+      - uses: cachix/install-nix-action@v32
+      - name: Compare options
+        id: compare
+        run: |
+          nix build --print-build-logs --out-link compare .#compare-options
+          status=0
+          ./compare/bin/compare-options 2>&1 | tee report.txt || status="${PIPESTATUS[0]}"
+          # 3 means there are differences, anything else is a failure.
+          case "$status" in
+            0 | 3) echo "status=$status" >>"$GITHUB_OUTPUT" ;;
+            *) exit "$status" ;;
+          esac
+      - name: Update the issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          STATUS: ${{ steps.compare.outputs.status }}
+        run: |
+          if [ "$STATUS" = 0 ]; then
+            .github/scripts/report-issue.sh options-drift --resolved "Options match NixOS again."
+            exit
+          fi
+          {
+            echo "Options of nix-devcontainer modules no longer match NixOS. This doesn't block"
+            echo "nixpkgs updates, but modules may need to be vendored again"
+            echo "(\`util/vendor-nixos-modules.py\`), or \`util/compare-options.py\` needs to be"
+            echo "told that the difference is intended."
+            echo
+            echo '```'
+            # Issue body is limited to 65536 characters.
+            head -c 60000 report.txt
+            echo '```'
+          } >body.md
+          cat body.md >>"$GITHUB_STEP_SUMMARY"
+          .github/scripts/report-issue.sh options-drift "Module options differ from NixOS" body.md

@@ -674,7 +674,8 @@ def main():
                     print(f"    {k}: {devcontainer} -> {nixos}", file=sys.stderr)
 
     if error:
-        sys.exit(1)
+        # Distinct from 1, which is also used for unhandled exceptions.
+        sys.exit(3)
 
 
 if __name__ == "__main__":
