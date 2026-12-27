@@ -63,6 +63,8 @@ pub async fn stream_layer<W: AsyncWrite + Unpin + Send + Sync>(
     tar.mode(HeaderMode::Deterministic);
     tar.follow_symlinks(false);
 
+    // Called in place so errors can be handled below.
+    #[allow(clippy::redundant_closure_call)]
     let result = (async || {
         while let Some(entry) = spec.next().await.transpose()? {
             fn new_header(path: UnixPathBuf, uid: u64, gid: u64, mode: u16) -> Header {
