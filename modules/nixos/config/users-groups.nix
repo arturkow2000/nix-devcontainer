@@ -210,11 +210,9 @@ let
         };
 
         gid = mkOption {
-          type = with types; nullOr int;
-          default = null;
+          type = types.int;
           description = ''
-            The group GID. If the GID is null, a free GID is picked on
-            activation.
+            The group GID.
           '';
         };
 
