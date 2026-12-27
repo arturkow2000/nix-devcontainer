@@ -2,7 +2,7 @@
   description = "Nix devcontainer";
 
   inputs = {
-    nixpkgs.url = "github:NixOS/nixpkgs";
+    nixpkgs.url = "github:NixOS/nixpkgs/nixos-unstable";
     flake-parts.url = "github:hercules-ci/flake-parts";
     nix2container = {
       url = "github:nlewo/nix2container";
