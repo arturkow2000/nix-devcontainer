@@ -108,7 +108,10 @@
             in
             rec {
               # Container tests, see tests/default.nix.
-              tests = import ./tests { inherit pkgs; };
+              tests = import ./tests {
+                inherit pkgs;
+                inherit (inputs'.nix-snapshotter.packages) nix-snapshotter;
+              };
               __nix-devcontainer-options = optionsToJSONDrv {
                 options =
                   (lib.evalModules {

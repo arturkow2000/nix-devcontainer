@@ -9,7 +9,12 @@
 #   nix run .#tests.all                 run everything in parallel
 #   nix run .#tests.all -- 'cc-*' -j 2  only some of tests, 2 at a time
 #   nix run .#tests.<name>              single test, with live output
-{ pkgs }:
+#
+# If host's Docker isn't configured for nix-snapshotter, see private-docker.nix.
+{
+  pkgs,
+  nix-snapshotter,
+}:
 let
   inherit (pkgs) lib;
 
@@ -68,6 +73,7 @@ let
         # If we get killed before cleanup, containerd garbage collects the image
         # once it expires.
         ${lib.getExe image.useNixSnapshotter.copyToDockerDaemon} \
+          --address "''${CONTAINERD_ADDRESS:-/run/containerd/containerd.sock}" \
           --tag "$id:latest" --expire ${toString (timeout + 3600)}
 
         # Extra arguments are passed to docker run.
@@ -89,6 +95,8 @@ let
 in
 tests
 // {
+  private-docker = pkgs.callPackage ./private-docker.nix { inherit nix-snapshotter; };
+
   all = pkgs.writeShellScriptBin "test-all" ''
     exec ${lib.getExe pkgs.python3} ${./runner.py} ${
       pkgs.writeText "tests.json" (builtins.toJSON (lib.mapAttrs (_: lib.getExe) tests))
