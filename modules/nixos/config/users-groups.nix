@@ -434,7 +434,7 @@ in
           package = config.system.build.toplevel;
           inherit file mode;
           uid = user.uid;
-          gid = cfg.groups.${user.name}.gid;
+          gid = cfg.groups.${user.group}.gid;
         };
       in
       [ (mkPerms user.home user.homeMode) ]

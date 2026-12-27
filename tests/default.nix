@@ -15,20 +15,23 @@ let
 
   # Use the same nixpkgs instance for all containers, evaluating separate one for
   # each of them takes most of the time.
-  mkDevcontainer = pkgs.mkDevcontainer.override { modules = [ { nixpkgs.pkgs = pkgs; } ]; };
+  mkDevcontainer =
+    modules: pkgs.mkDevcontainer.override { modules = [ { nixpkgs.pkgs = pkgs; } ] ++ modules; };
 
   mkContainerTest =
     {
       name,
       # Arguments for mkDevcontainer.
       container ? { },
+      # Additional NixOS modules.
+      modules ? [ ],
       # Bash script to run in the container as the default user.
       script,
       # In seconds, applies only to the script.
       timeout ? 120,
     }:
     let
-      image = mkDevcontainer (container // { name = "nix-devcontainer-test-${name}"; });
+      image = mkDevcontainer modules (container // { name = "nix-devcontainer-test-${name}"; });
       testScript = pkgs.writeText "test-${name}.sh" ''
         set -euo pipefail
 
