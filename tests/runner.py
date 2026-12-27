@@ -100,7 +100,9 @@ def main():
             pool.shutdown(cancel_futures=True)
             return 130
 
-    print(f"{len(tests) - len(failed)}/{len(tests)} passed in {monotonic() - start:.1f}s")
+    print(
+        f"{len(tests) - len(failed)}/{len(tests)} passed in {monotonic() - start:.1f}s"
+    )
     if failed:
         print(f"Failed tests: {' '.join(failed)}", file=sys.stderr)
         return 1

@@ -74,9 +74,10 @@ def main():
     args = parser.parse_args()
 
     if args.input_jsonl:
-        with open(args.__dict__["image-nix2container"], "r") as nix2container, open(
-            args.__dict__["image-nix-snapshotter"], "r"
-        ) as nix_snapshotter:
+        with (
+            open(args.__dict__["image-nix2container"], "r") as nix2container,
+            open(args.__dict__["image-nix-snapshotter"], "r") as nix_snapshotter,
+        ):
             entries_nix2container = load_entries(nix2container)
             entries_nix_snapshotter = load_entries(nix_snapshotter)
     else:

@@ -6,43 +6,42 @@
 }:
 let
   inherit (lib) types;
-  systemBuilder =
-    ''
-      mkdir -p $out/{tmp,opt,var}
-    ''
-    # XXX: workaround. When security wrappers are enabled put files in /run/wrappers/bin.
-    # Those files have attached permissions (setuid, setgid, etc.) which we pass to nix2container
-    # through perms attributes, but this causes conflicts in nix2container.
-    # For now just let security wrapper package create /run.
-    + lib.optionalString (!config.security.enableWrappers) ''
-      mkdir -p $out/run
-    ''
-    + ''
-      mkdir $out/usr
-      (
-        cd "${config.system.path}"
-        while IFS= read -rd "" f; do
-          if [ ! -d "$f" ] || [ -L "$f" ]; then
-            ln -s "${config.system.path}/$f" "$out/usr/$f"
-            continue
-          fi
-          # There are thousands of files, avoid spawning ln for each of them.
-          while IFS= read -rd "" d; do
-            mkdir "$out/usr/$d"
-            find "${config.system.path}/$d" -mindepth 1 -maxdepth 1 ! -type d \
-              -exec ln -s -t "$out/usr/$d" {} +
-          done < <(find "$f" -type d -print0)
-        done < <(ls -A --zero . | sed --zero '/^etc$/d')
-      )
+  systemBuilder = ''
+    mkdir -p $out/{tmp,opt,var}
+  ''
+  # XXX: workaround. When security wrappers are enabled put files in /run/wrappers/bin.
+  # Those files have attached permissions (setuid, setgid, etc.) which we pass to nix2container
+  # through perms attributes, but this causes conflicts in nix2container.
+  # For now just let security wrapper package create /run.
+  + lib.optionalString (!config.security.enableWrappers) ''
+    mkdir -p $out/run
+  ''
+  + ''
+    mkdir $out/usr
+    (
+      cd "${config.system.path}"
+      while IFS= read -rd "" f; do
+        if [ ! -d "$f" ] || [ -L "$f" ]; then
+          ln -s "${config.system.path}/$f" "$out/usr/$f"
+          continue
+        fi
+        # There are thousands of files, avoid spawning ln for each of them.
+        while IFS= read -rd "" d; do
+          mkdir "$out/usr/$d"
+          find "${config.system.path}/$d" -mindepth 1 -maxdepth 1 ! -type d \
+            -exec ln -s -t "$out/usr/$d" {} +
+        done < <(find "$f" -type d -print0)
+      done < <(ls -A --zero . | sed --zero '/^etc$/d')
+    )
 
-      # devcontainer CLI (and vscode) expects at least /bin/sh available.
-      ln -s /usr/{bin,sbin} $out/
+    # devcontainer CLI (and vscode) expects at least /bin/sh available.
+    ln -s /usr/{bin,sbin} $out/
 
-      ln -s /run $out/var/run
+    ln -s /run $out/var/run
 
-      ${config.system.systemBuilderCommands}
-      ${config.system.extraSystemBuilderCmds}
-    '';
+    ${config.system.systemBuilderCommands}
+    ${config.system.extraSystemBuilderCmds}
+  '';
 
   baseSystem = pkgs.stdenvNoCC.mkDerivation {
     name = "nixos-container";
