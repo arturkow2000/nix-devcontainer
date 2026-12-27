@@ -1,0 +1,120 @@
+# Updates nixpkgs, without any manual steps: pushes the update to a branch, runs
+# CI on it and if it passes, fast-forwards main. Otherwise this workflow fails and
+# main is left as it was.
+name: Update nixpkgs
+
+on:
+  schedule:
+    - cron: "23 4 * * 1,4"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: update-nixpkgs
+
+env:
+  BRANCH: update/nixpkgs
+
+defaults:
+  run:
+    shell: bash # enables pipefail
+
+jobs:
+  update:
+    name: Update
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 180
+    permissions:
+      actions: write # start CI
+      contents: write # push the update
+    outputs:
+      updated: ${{ steps.merge.outputs.updated }}
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      # Credentials are needed to push the update.
+      - uses: actions/checkout@v7 # zizmor: ignore[artipacked]
+        with:
+          ref: main
+      - uses: cachix/install-nix-action@v32
+
+      - name: Update flake.lock
+        id: update
+        run: |
+          rev() { jq -r .nodes.nixpkgs.locked.rev flake.lock; }
+          old="$(rev)"
+          nix flake update nixpkgs
+          new="$(rev)"
+          if [ "$old" = "$new" ]; then
+            echo "Already up to date"
+            exit
+          fi
+          # Formatters are updated as well.
+          nix fmt
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit --message "flake.lock: update nixpkgs" \
+            --message "https://github.com/NixOS/nixpkgs/compare/${old:0:12}...${new:0:12}" --all
+          git push --force origin "HEAD:refs/heads/$BRANCH"
+          echo "commit=$(git rev-parse HEAD)" >>"$GITHUB_OUTPUT"
+
+      - name: Run CI
+        if: steps.update.outputs.commit != ''
+        env:
+          COMMIT: ${{ steps.update.outputs.commit }}
+        run: |
+          gh workflow run ci.yml --ref "$BRANCH" --field nixpkgs-update=true
+          run=
+          for _ in $(seq 30); do
+            sleep 5
+            run="$(gh run list --workflow ci.yml --event workflow_dispatch --commit "$COMMIT" \
+              --limit 1 --json databaseId --jq '.[].databaseId // empty')"
+            if [ -n "$run" ]; then
+              break
+            fi
+          done
+          if [ -z "$run" ]; then
+            echo "::error::CI did not start"
+            exit 1
+          fi
+          echo "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$run"
+          while true; do
+            # Don't give up on temporary API errors, job has a timeout.
+            conclusion="$(gh run view "$run" --json status,conclusion \
+              --jq 'select(.status == "completed").conclusion' || true)"
+            if [ -n "$conclusion" ]; then
+              break
+            fi
+            sleep 30
+          done
+          echo "CI: $conclusion"
+          test "$conclusion" = success
+
+      - name: Merge
+        id: merge
+        if: steps.update.outputs.commit != ''
+        env:
+          COMMIT: ${{ steps.update.outputs.commit }}
+        run: |
+          git fetch origin main
+          if ! git merge-base --is-ancestor origin/main "$COMMIT"; then
+            # What we have tested isn't what would end up on main.
+            echo "::warning::main has changed in the meantime, trying again on next run"
+            exit
+          fi
+          git push origin "$COMMIT:refs/heads/main"
+          git push origin --delete "$BRANCH"
+          echo "updated=true" >>"$GITHUB_OUTPUT"
+
+  options-drift:
+    name: Options drift
+    needs: update
+    if: needs.update.outputs.updated == 'true'
+    permissions:
+      contents: read
+      issues: write
+    uses: ./.github/workflows/options-drift.yml
