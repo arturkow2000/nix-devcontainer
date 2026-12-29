@@ -33,6 +33,11 @@ jobs:
         with:
           persist-credentials: false
       - uses: cachix/install-nix-action@v32
+      # Only for downloading, see the upload job below.
+      - uses: cachix/cachix-action@v18
+        with:
+          name: nix-devcontainer
+          skipPush: true
       - name: Flake checks
         if: ${{ !inputs.nixpkgs-update }}
         run: nix flake check --print-build-logs
@@ -45,3 +50,36 @@ jobs:
           nix build --print-build-logs --out-link "$RUNNER_TEMP/tests" .#tests.all
       - name: Container tests
         run: sudo "$RUNNER_TEMP/private-docker/bin/private-docker" "$RUNNER_TEMP/tests/bin/test-all" --jobs 4
+
+  # Separate job, so that nothing executed by tests could get access to the keys.
+  # Packages are built again (in Nix sandbox) unless these are already cached.
+  upload:
+    name: Upload to binary cache
+    needs: ci
+    # Everything except pull requests from forks, which have no access to secrets.
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    environment: cachix
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: cachix/install-nix-action@v32
+      # Only for downloading, and for installing cachix.
+      - uses: cachix/cachix-action@v18
+        with:
+          name: nix-devcontainer
+          skipPush: true
+      - name: Build
+        run: nix build --print-build-logs --out-link "$RUNNER_TEMP/cached" .#cached
+      - name: Upload
+        env:
+          CACHIX_AUTH_TOKEN: ${{ secrets.CACHIX_AUTH_TOKEN }}
+          CACHIX_SIGNING_KEY: ${{ secrets.CACHIX_SIGNING_KEY }}
+        run: |
+          if [ -z "$CACHIX_AUTH_TOKEN" ] || [ -z "$CACHIX_SIGNING_KEY" ]; then
+            echo "::warning::Not uploading to binary cache, CACHIX_AUTH_TOKEN or CACHIX_SIGNING_KEY is not set"
+            exit
+          fi
+          cachix push nix-devcontainer "$RUNNER_TEMP/cached"

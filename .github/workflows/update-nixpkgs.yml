@@ -1,6 +1,6 @@
 # Updates nixpkgs, without any manual steps: pushes the update to a branch, runs
-# CI on it and if it passes, fast-forwards main. Otherwise this workflow fails and
-# main is left as it was.
+# CI on it (which also uploads to binary cache) and if it passes, fast-forwards
+# main. Otherwise this workflow fails and main is left as it was.
 name: Update nixpkgs
 
 on:
