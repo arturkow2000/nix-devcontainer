@@ -104,7 +104,7 @@ let
           groups.${defaultUser.name} = { inherit (defaultUser) gid; };
         })
       ];
-      security.sudo.extraRules = lib.optional (defaultUser.sudoNopasswd or true) {
+      security.sudo.extraRules = lib.optional (defaultUser != null && defaultUser.sudoNopasswd or true) {
         users = [ defaultUser.name ];
         commands = [
           {

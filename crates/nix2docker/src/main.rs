@@ -177,7 +177,8 @@ async fn run(opts: Options) -> Result<(), Error> {
         let mut labels = HashMap::new();
         labels.insert(
             "containerd.io/gc.expire".to_string(),
-            chrono::Utc::now().to_rfc3339(),
+            // Lease is deleted once we are done, this is only for the case when we get killed.
+            (chrono::Utc::now() + chrono::TimeDelta::hours(1)).to_rfc3339(),
         );
         let lease_id = format!("{}", Uuid::new_v4());
         let resp = leases

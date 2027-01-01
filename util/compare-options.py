@@ -588,6 +588,13 @@ def main():
             # so we require any UIDs to defined at build time.
             compare_args["ignore_default"] = True
             compare_args["expected_nixos_type"] = "null or signed integer"
+        elif k == "users.groups.<name>.gid":
+            compare_args["expected_nixos_description_md5"] = (
+                "f391cd212bbd71ae2d37407c6d774f64"
+            )
+            # Same as for UIDs above, there is no activation which could pick a GID.
+            compare_args["ignore_default"] = True
+            compare_args["expected_nixos_type"] = "null or signed integer"
         elif k == "nix.nixPath":
             # Ignore, we need custom logic for setting things up.
             compare_args["ignore_default"] = True
@@ -667,7 +674,8 @@ def main():
                     print(f"    {k}: {devcontainer} -> {nixos}", file=sys.stderr)
 
     if error:
-        sys.exit(1)
+        # Distinct from 1, which is also used for unhandled exceptions.
+        sys.exit(3)
 
 
 if __name__ == "__main__":

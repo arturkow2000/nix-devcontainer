@@ -1,8 +1,17 @@
 {
   description = "Nix devcontainer";
 
+  # Used only when running this flake directly, see README.md for using the cache
+  # from other flakes.
+  nixConfig = {
+    extra-substituters = [ "https://nix-devcontainer.cachix.org" ];
+    extra-trusted-public-keys = [
+      "nix-devcontainer.cachix.org-1:Dr+30ndW5r72+6FQ44StosFu89s+7bYdGLdrdMUDyB0="
+    ];
+  };
+
   inputs = {
-    nixpkgs.url = "github:NixOS/nixpkgs";
+    nixpkgs.url = "github:NixOS/nixpkgs/nixos-unstable";
     flake-parts.url = "github:hercules-ci/flake-parts";
     nix2container = {
       url = "github:nlewo/nix2container";
@@ -43,10 +52,19 @@
         };
 
       perSystem =
-        { system, inputs', ... }:
+        {
+          system,
+          inputs',
+          config,
+          ...
+        }:
         let
           devPackages = with pkgs; [ llvmPackages_latest.clang ];
           pkgs = inputs'.nixpkgs.legacyPackages.extend self.overlays.nix-devcontainer;
+          checks = import ./checks {
+            inherit pkgs;
+            inherit (config) packages;
+          };
         in
         {
           devShells.clang = pkgs.mkShellNoCC {
@@ -59,6 +77,7 @@
             name = "nix-devcontainer-clang";
             packages = devPackages;
           };
+          inherit (checks) checks formatter;
           # Private stuff for CI/CD, kept as legacy so they are hidden from nix flake show.
           legacyPackages =
             let
@@ -107,8 +126,21 @@
                   '';
             in
             rec {
+              # Subset of checks used by automatic nixpkgs updates.
+              update-checks = checks.updateChecks;
+              # Tools used for building any devcontainer which aren't available on
+              # cache.nixos.org, pushed by CI to our own binary cache. Images aren't
+              # included, everyone builds their own.
+              cached = pkgs.linkFarm "cached" {
+                inherit (config.packages) mklayer nix2docker umoci;
+                inherit (inputs'.nix-snapshotter.packages) nix-snapshotter;
+                inherit (inputs'.nix2container.packages) nix2container-bin skopeo-nix2container;
+              };
               # Container tests, see tests/default.nix.
-              tests = import ./tests { inherit pkgs; };
+              tests = import ./tests {
+                inherit pkgs;
+                inherit (inputs'.nix-snapshotter.packages) nix-snapshotter;
+              };
               __nix-devcontainer-options = optionsToJSONDrv {
                 options =
                   (lib.evalModules {
